@@ -20,3 +20,5 @@ struct FBN_params{
 };
 template <class T = double>
 T fractalNoise2d(T x, T y, uint64_t seed, T *dx = nullptr, T *dy = nullptr, std::pair<T,T>(*hashFunction)(int x, int y, uint64_t seed) = defaultNoiseHash<T>, FBN_params params = {});
+template <class T = double>
+T fractalNoise2dProduct(T h0, T h1, T dh0dx, T dh0dy, T dh1dx, T dh1dy, T &dx, T &dy);

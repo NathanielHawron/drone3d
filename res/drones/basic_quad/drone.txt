@@ -1,0 +1,21 @@
+# FILE_TYPE DRONE
+# EXTENSION TXT
+# VERSION 0.0
+
+bodySize 0.25 0.1 0.25; mass 0.468;
+centerMassOffset 0.0 0.0 0.0;
+inertia 4.856e-3 8.801e-3 4.856e-3;
+dragQuadratic 0.02 0.05  0.02;
+dragAngularQuadratic 0.01 0.02 0.01;
+
+// FL, FR, BR, BL
+thrusters explicit 4
+    min 0; max 5; torqueRatio 1.14e-7; rpmScale 10000.0; dir  1; pos -0.16 0.1  0.16; rot 0.0 0.0;
+    min 0; max 5; torqueRatio 1.14e-7; rpmScale 10000.0; dir -1; pos  0.16 0.1  0.16; rot 0.0 0.0;
+    min 0; max 5; torqueRatio 1.14e-7; rpmScale 10000.0; dir  1; pos  0.16 0.1 -0.16; rot 0.0 0.0;
+    min 0; max 5; torqueRatio 1.14e-7; rpmScale 10000.0; dir -1; pos -0.16 0.1 -0.16; rot 0.0 0.0;
+
+//{0.0f,5.0f,1.14777f,1.14e-7,10000.0, 1.0,0.0,{{-0.16f,0.1f,0.16f},glm::quat(glm::vec3(0,0,0))}},
+//{0.0f,5.0f,1.14777f,1.14e-7,10000.0,-1.0,0.0,{{0.16f,0.1f,0.16f},glm::quat(glm::vec3(0,0,0))}},
+//{0.0f,5.0f,1.14777f,1.14e-7,10000.0,-1.0,0.0,{{-0.16f,0.1f,-0.16f},glm::quat(glm::vec3(0,0,0))}},
+//{0.0f,5.0f,1.14777f,1.14e-7,10000.0, 1.0,0.0,{{0.16f,0.1f,-0.16f},glm::quat(glm::vec3(0,0,0))}}

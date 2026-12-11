@@ -3,6 +3,8 @@
     Abdulkareem, Ademola, Oguntosin, Victoria, Popoola, Olawale M., Idowu, Ademola A., Modeling and Nonlinear Control of a Quadcopter for Stabilization and Trajectory Tracking, Journal of Engineering, 2022, 2449901, 19 pages, 2022. https://doi.org/10.1155/2022/2449901
 */
 
+#include <fstream>
+
 #include "drone.hpp"
 
 #include "imgui/imgui.h"
@@ -11,69 +13,83 @@
 
 #include "droneSensors.hpp"
 
+Drone::droneInit::droneInit():
+name{"Default Quad"}{
+    this->explicitThrusters = { // FL, FR, BR, BL
+        {0.0f,5.0f,1.14e-7,10000.0, 1.0,{-0.16,0.1, 0.16},{0.0, 0.0}},
+        {0.0f,5.0f,1.14e-7,10000.0,-1.0,{ 0.16,0.1, 0.16},{0.0, 0.0}},
+        {0.0f,5.0f,1.14e-7,10000.0, 1.0,{ 0.16,0.1,-0.16},{0.0, 0.0}},
+        {0.0f,5.0f,1.14e-7,10000.0,-1.0,{-0.16,0.1,-0.16},{0.0, 0.0}}
+    };
+}
+Drone::droneInit::droneInit(std::filesystem::path &path):
+path{path}{
+
+}
+void Drone::droneInit::renderUI(std::size_t index, bool &del, bool &focus, bool isMain){
+    ImGui::PushID((this->name + std::to_string(index)).c_str());
+    ImGui::BeginChild(this->name.c_str(), {250,75});
+    
+    ImGui::Text(this->name.c_str());
+    if(ImGui::Button("Delete")){
+        del = true;
+    }
+    if(isMain){
+        ImGui::BeginDisabled();
+    }
+    if(ImGui::Button("Focus")){
+        focus = true;
+    }
+    if(isMain){
+        ImGui::EndDisabled();
+    }
+
+    ImGui::EndChild();
+    ImGui::PopID();
+}
+void Drone::droneInit::edit(){
+    
+}
+void Drone::droneInit::save(){
+    
+}
+Drone::droneBodyState Drone::droneInit::getState(){
+    Drone::droneBodyState res{
+
+    };
+    return res;
+}
+
+// FL, FR, BR, BL
 void Drone::controlDifferentialQuad(Drone *self, double t, double dy, double dp, double dr){
     std::vector<double> powers = {
         (t + dr + dy + dp)*0.25,
         (t - dr - dy + dp)*0.25,
-        (t + dr - dy - dp)*0.25,
-        (t - dr + dy - dp)*0.25
+        (t - dr + dy - dp)*0.25,
+        (t + dr - dy - dp)*0.25
     };
     self->control(powers);
 }
 
-void Drone::DroneMenu(std::vector<Drone*> &drones, NRA::VGL::VertexBufferLayout &layout){
-    static const std::size_t newDroneNameSize = 32;
-    static char newDroneName[newDroneNameSize] = {"Drone 0\0"};
-    ImGui::Begin("Drones");
-    ImGui::InputText("Drone name", newDroneName, newDroneNameSize);
-    if(ImGui::Button("+##Add drone")){
-        std::vector<Drone::thruster> thrusters{ // FL, FR, BL, BR
-            {0.0f,5.0f,1.14777f,1.14e-7,10000.0, 1.0,0.0,{{-0.16f,0.1f,0.16f},glm::quat(glm::vec3(0,0,0))}},
-            {0.0f,5.0f,1.14777f,1.14e-7,10000.0,-1.0,0.0,{{0.16f,0.1f,0.16f},glm::quat(glm::vec3(0,0,0))}},
-            {0.0f,5.0f,1.14777f,1.14e-7,10000.0,-1.0,0.0,{{-0.16f,0.1f,-0.16f},glm::quat(glm::vec3(0,0,0))}},
-            {0.0f,5.0f,1.14777f,1.14e-7,10000.0, 1.0,0.0,{{0.16f,0.1f,-0.16f},glm::quat(glm::vec3(0,0,0))}}
-        };
-        Drone *drone = new Drone(newDroneName, layout, {}, thrusters);
-        drone->controller = new QuadController();
-        drones.push_back(drone);
-
-        std::size_t nameLen = strnlen(newDroneName, newDroneNameSize);
-        if(0<nameLen && nameLen<newDroneNameSize){
-            std::size_t i=nameLen-1;
-            bool incremented = false;
-            if('0' <= newDroneName[i] && newDroneName[i] <= '9'){
-                std::size_t j = i;
-                while(0<j && '0' <= newDroneName[j] && newDroneName[j] <= '9'){
-                    if(newDroneName[j] < '9'){
-                        ++newDroneName[j];
-                        incremented = true;
-                        break;
-                    }else{
-                        newDroneName[j] = '0';
-                    }
-                    --j;
-                }
-                if(!incremented){
-                    if(nameLen < newDroneNameSize-1){
-                        newDroneName[++j] = '1';
-                        while(j<=i){
-                            newDroneName[++j] = '0';
-                        }
-                    }else{
-                        while(j<i){
-                            newDroneName[++j] = '0';
-                        }
-                    }
-                }
-            }
-        }
-    }
-}
-Drone::Drone(std::string name, NRA::VGL::VertexBufferLayout vbLayout, droneBodyState state, std::vector<thruster> thrusters, controlDifferentialFunc controlDifferential):
+Drone::Drone(std::string name, NRA::VGL::VertexBufferLayout vbLayout, droneBodyState state, controlDifferentialFunc controlDifferential):
 name{name},
 bodyState{state},
-thrusters{},
 controlDifferential{controlDifferential}{
+    this->bodyRenderable.init();
+    this->bodyRenderable.setVBOLayout(vbLayout);
+    this->propRenderable.init();
+    this->propRenderable.setVBOLayout(vbLayout);
+
+    NRA::VGL::Mesh bodyMesh = NRA::VGL::Mesh(8);
+    NRA::VGL::MeshBuilder<GLuint>::createBox(bodyMesh, {}, this->bodyState.bodySize.x, this->bodyState.bodySize.y, this->bodyState.bodySize.z);
+    this->bodyRenderable.loadMesh(bodyMesh);
+
+    NRA::VGL::Mesh propMesh = NRA::VGL::Mesh(8);
+    NRA::VGL::MeshBuilder<GLuint>::createBox(propMesh, {}, 0.25f, 0.025f, 0.05f);
+    this->propRenderable.loadMesh(propMesh);
+}
+Drone::Drone(std::string name, NRA::VGL::VertexBufferLayout vbLayout, droneBodyState state, std::vector<thruster> thrusters, controlDifferentialFunc controlDifferential):
+Drone(name, vbLayout, state, controlDifferential){
     for(const thruster &t : thrusters){
         thruster *nt = new thruster();
         nt->minThrust = t.minThrust;
@@ -87,19 +103,10 @@ controlDifferential{controlDifferential}{
         
         this->thrusters.push_back(nt);
     }
+}
+Drone::Drone(std::string name, NRA::VGL::VertexBufferLayout vbLayout, droneInit &init, controlDifferentialFunc controlDifferential):
+Drone(name, vbLayout, init.getState(), controlDifferential){
 
-    this->bodyRenderable.init();
-    this->bodyRenderable.setVBOLayout(vbLayout);
-    this->propRenderable.init();
-    this->propRenderable.setVBOLayout(vbLayout);
-
-    NRA::VGL::Mesh bodyMesh = NRA::VGL::Mesh(8);
-    NRA::VGL::MeshBuilder<GLuint>::createBox(bodyMesh, {}, this->bodyState.bodySize.x, this->bodyState.bodySize.y, this->bodyState.bodySize.z);
-    this->bodyRenderable.loadMesh(bodyMesh);
-
-    NRA::VGL::Mesh propMesh = NRA::VGL::Mesh(8);
-    NRA::VGL::MeshBuilder<GLuint>::createBox(propMesh, {}, 0.25f, 0.025f, 0.05f);
-    this->propRenderable.loadMesh(propMesh);
 }
 Drone::~Drone(){
     for(thruster *t : this->thrusters){
@@ -132,7 +139,7 @@ void Drone::update(double dt){
     // World space acceleration
     glm::dvec3 worldAcc = (posQuat*sumAcc) + this->gravity;
     // this->bodyState.acc is meant to be accelerometer reading.
-    this->bodyState.acc = sumAcc + (posQuatConj*this->gravity);
+    this->bodyState.acc = sumAcc;
     // Move body in world space by v*dt + 0.5a*dt^2
     this->bodyState.pos.moveA(dt*(this->bodyState.vel + 0.5*dt*worldAcc));
     // Update velocity
@@ -141,9 +148,9 @@ void Drone::update(double dt){
     // Angular Acceleration
     // @TODO: Add cross-coupled inertia
     sumTorque -= this->bodyState.dragAngularQuadratic * this->bodyState.localRotVel * glm::abs(this->bodyState.localRotVel);
-    glm::dvec3 sumMoment = sumTorque / this->bodyState.inertia;
+    glm::dvec3 sumAccRot = sumTorque / this->bodyState.inertia;
     // Convert to world coordinates
-    glm::dvec3 worldRotAcc = posQuat*sumMoment;
+    glm::dvec3 worldRotAcc = posQuat*sumAccRot;
     // v*dt + 0.5*a*dt^2
     glm::dvec3 rotVec = this->bodyState.rotVel + 0.5*dt*worldRotAcc;
     // Apply rotation to pos in absolute coordinates, using unit axis vector and angle
@@ -204,8 +211,10 @@ void Drone::renderFocus(bool debug){
     ImGui::Checkbox("Show disabled##mode", &(Drone::showDisabledControlModes));
     ImGui::BeginChild("control mode", {300,100});
     for(int i=0;i<Controller::MODE_STR.size();++i){
-        if(this->controller->isModeSupported(i)){
-            ImGui::RadioButton(Controller::MODE_STR.at(i).c_str(), &this->controller->currentMode, i);
+        if(this->controller != nullptr && this->controller->isModeSupported(i)){
+            if(ImGui::RadioButton(Controller::MODE_STR.at(i).c_str(), &this->controller->currentMode, i)){
+                this->controller->resetGoal();
+            }
         }else{
             if(Drone::showDisabledControlModes){
                 ImGui::BeginDisabled();
@@ -229,6 +238,13 @@ void Drone::renderFocus(bool debug){
                 ImGui::EndDisabled();
             }
         }
+    }
+    ImGui::EndChild();
+    ImGui::BeginChild("Controller");
+    if(this->controller == nullptr){
+        ImGui::Text("No Controller");
+    }else{
+        this->controller->renderUI();
     }
     ImGui::EndChild();
 
@@ -258,10 +274,11 @@ void Drone::renderFocus(bool debug){
         ImGui::Text(velStr.c_str());
         ImGui::Text(ctrlStr.c_str());
         ImGui::Text(commandStr.c_str());
-    
+
+
         ImGui::InputScalarN("Motor powers", ImGuiDataType_Double, &powers.at(0), 4, nullptr, nullptr, "%.4f");
         ImGui::InputScalarN("Motor differentials", ImGuiDataType_Double, &differentials.at(0), 4, nullptr, nullptr, "%.4f");
-        if(this->controller->currentMode != Controller::MODE_MANUAL){
+        if(this->controller == nullptr || this->controller->currentMode != Controller::MODE_DEBUG){
             ImGui::BeginDisabled();
         }
         if(ImGui::Button("Set Powers")){
@@ -270,7 +287,7 @@ void Drone::renderFocus(bool debug){
         if(ImGui::Button("Set Differentials")){
             this->controlDifferential(this, differentials.at(0)*this->bodyState.mass,differentials.at(1)*this->bodyState.mass,differentials.at(2)*this->bodyState.mass,differentials.at(3)*this->bodyState.mass);
         }
-        if(this->controller->currentMode != Controller::MODE_MANUAL){
+        if(this->controller == nullptr || this->controller->currentMode != Controller::MODE_DEBUG){
             ImGui::EndDisabled();
         }
 
@@ -286,18 +303,30 @@ void Drone::control(std::vector<double> &powers){
     }
 }
 void Drone::updateController(){
+    if(this->controller == nullptr){
+        return;
+    }
     this->readGPS(this->controller->gps);
     this->readIMU(this->controller->imu);
     this->readBarometer(this->controller->barometer);
     this->controller->updateEKF();
-    if(this->controller != nullptr && controller->currentMode != Controller::MODE_DEBUG){
+
+    // @TODO: Remove this once EKF is done
+    this->controller->s.pos = this->bodyState.pos.pos;
+    this->controller->s.vel = this->bodyState.vel;
+    this->controller->s.acc = this->bodyState.acc;
+    this->controller->s.rot = this->bodyState.pos.rot;
+    this->controller->s.rotVel = this->bodyState.localRotVel;
+
+    if(controller->currentMode != Controller::MODE_DEBUG){
         std::array<double, 4> controls = this->controller->control(this->thrusters.at(0)->maxThrust*this->thrusters.size()/this->bodyState.mass);
         double cosangle = glm::length(glm::dot(this->gravity, (glm::dquat)this->bodyState.pos.getQuat()*glm::dvec3(0,1,0))) / glm::length(this->gravity);
-        controls.at(0) += glm::length(this->gravity) / std::max(cosangle,0.2);
+        if(cosangle > std::sqrt(0.5)){
+            controls.at(0) += glm::length(this->gravity) / cosangle;
+        }
         for(int i=0;i<4;++i){
             controls.at(i) *= this->bodyState.mass;
         }
-
         this->controlDifferential(this, controls.at(0), controls.at(1), controls.at(2), controls.at(3));
     }
 }

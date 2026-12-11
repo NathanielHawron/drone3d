@@ -24,16 +24,24 @@ uint64_t hash64shift(uint64_t key){
   key = key + (key << 31);
   return key;
 }
+uint64_t splitmix64(uint64_t key) {
+    key ^= key >> 30;
+    key *= 0xbf58476d1ce4e5b9ULL;
+    key ^= key >> 27;
+    key *= 0x94d049bb133111ebULL;
+    key ^= key >> 31;
+    return key;
+}
 template <class T>
 std::pair<T, T> defaultNoiseHash(int x, int y, uint64_t seed){
     uint32_t *xr = (uint32_t*)&x;
     uint32_t *yr = (uint32_t*)&y;
     uint64_t h0 = hash64shift((((uint64_t)*xr)<<32) | (uint64_t)*yr);
     h0 ^= seed;
-    h0 = hash64shift(h0);
+    h0 = splitmix64(h0);
     double theta = (((double)(h0%(1<<16))) / (double)(1<<15)) * std::acos(-1);
-    double scale = ((double)h0 / (double)(UINT64_MAX));
-    scale = std::powf(scale, 0.4);
+    double scale = ((double)(h0>>16) / (double)(UINT64_MAX>>16));
+    scale = std::sqrt(scale);
     return {scale*std::sin(theta), scale*std::cos(theta)};
 }
 
@@ -96,7 +104,6 @@ T noise2d(T x, T y, uint64_t seed, T *dx, T *dy, std::pair<T,T>(*hashFunction)(i
     // Sum contributions * dot with lattice's vector / range of function
     return (a0*d0 + a1*d1 + a2*d2) / (2.0*0.0271275);
 }
-#include <iostream>
 template <class T>
 T fractalNoise2d(T x, T y, uint64_t seed, T *dx, T *dy, std::pair<T,T>(*hashFunction)(int x, int y, uint64_t seed), FBN_params params){
     T res = 0.0;
@@ -121,4 +128,12 @@ T fractalNoise2d(T x, T y, uint64_t seed, T *dx, T *dy, std::pair<T,T>(*hashFunc
     return res;
 }
 
+template <class T>
+T fractalNoise2dProduct(T h0, T h1, T dh0dx, T dh0dy, T dh1dx, T dh1dy, T &dx, T &dy){
+    dx = dh0dx*h1 + dh1dx*h0;
+    dy = dh0dy*h1 + dh1dy*h0;
+    return h0*h1;
+}
+
 template double fractalNoise2d<double>(double x, double y, uint64_t seed, double *dx, double *dy, std::pair<double,double>(*hashFunction)(int x, int y, uint64_t seed), FBN_params params);
+template double fractalNoise2dProduct<double>(double h0, double h1, double dh0dx, double dh0dy, double dh1dx, double dh1dy, double &dx, double &dy);

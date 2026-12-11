@@ -19,7 +19,7 @@
 #include "NRA_visionGL/texture.h"
 #include "NRA_visionGL/frameBufferObject.h"
 
-#include "drone.hpp"
+#include "droneManager.hpp"
 #include "ground.hpp"
 
 #include "controlBindInit.hpp"
@@ -59,6 +59,12 @@ int main(){
 
     NRA::VGL::Shader shader(vertexPath,fragmentPath);
 
+    std::filesystem::path groundShaderPath = std::filesystem::current_path().append("res/shaders/");
+    std::filesystem::path groundVertexPath = shaderPath/"ground"/"ground.vertex";
+    std::filesystem::path groundFragmentPath = shaderPath/"ground"/"ground.fragment";
+
+    NRA::VGL::Shader groundShader(groundVertexPath,groundFragmentPath);
+
     NRA::VGL::VertexBufferLayout layout;
 
     layout.push(GL_FLOAT,3);
@@ -76,35 +82,60 @@ int main(){
         {0.0f,0.0,0.0f}
     };
     float lightCol[2][4]{
-        {1.0f, 0.95f, 0.85f, 1.0e4f},
-        {0.85f, 0.95f, 1.0f, 1.0e2f}
+        {1.0f, 0.95f, 0.85f, 2.0e8f},
+        {0.85f, 0.95f, 1.0f, 5.0e4f}
     };
     
     controls.setSensitivity(0.01);
     
-    std::filesystem::path imageDir = std::filesystem::current_path() / "res" / "textures" / "dirt.png";
+    std::filesystem::path imageDir = std::filesystem::current_path() / "res" / "textures" / "test.png";
     NRA::VGL::Image worldImage(imageDir);
     NRA::VGL::Texture worldTexture(worldImage, {{GL_TEXTURE_MIN_FILTER, GL_NEAREST},{GL_TEXTURE_MAG_FILTER, GL_NEAREST},{GL_TEXTURE_WRAP_S, GL_REPEAT},{GL_TEXTURE_WRAP_T, GL_REPEAT}});
 
     Ground::Config groundConfig;
     // groundConfig.originY = -1.0;
-    groundConfig.bpc = 100;
-    groundConfig.chunkCount = 10;
+    groundConfig.bpc = 50;
+    groundConfig.chunkCount = 16;
     groundConfig.chunkSize = 10;
-    groundConfig.textureScale = 10.0;
-    groundConfig.textureOffsetX = 0.0;
-    groundConfig.textureOffsetY = 0.0;
+    groundConfig.textureScale = 50.0;
+    groundConfig.textureOffsetX = -5.0;
+    groundConfig.textureOffsetY = -5.0;
 
-    groundConfig.noiseParams.amplitude = 1;
-    groundConfig.noiseParams.scale = 0.1;
-    groundConfig.noiseParams.levels = 5;
+    FBN_params noiseParams0;
+    noiseParams0.amplitude = 8.0;
+    noiseParams0.scale = 0.01;
+    noiseParams0.levels = 6;
+    noiseParams0.dAmp = 0.5;
+    noiseParams0.dScale = 2.0;
+    FBN_params noiseParams1;
+    noiseParams1.amplitude = 1.0;
+    noiseParams1.scale = 0.01;
+    noiseParams1.levels = 1;
+    noiseParams1.dAmp = 0.5;
+    noiseParams1.dScale = 2.0;
+    FBN_params noiseParams2;
+    noiseParams2.amplitude = 1.0;
+    noiseParams2.scale = 0.1;
+    noiseParams2.levels = 4;
+    noiseParams2.dAmp = 0.5;
+    noiseParams2.dScale = 2.0;
+    FBN_params noiseParams3;
+    noiseParams3.amplitude = 2.0;
+    noiseParams3.scale = 0.02;
+    noiseParams3.levels = 1;
+    noiseParams3.dAmp = 0.5;
+    noiseParams3.dScale = 2.0;
+    FBN_params noiseParams4;
+    noiseParams4.amplitude = 1.0;
+    noiseParams4.scale = 0.1;
+    noiseParams4.levels = 3;
+    noiseParams4.dAmp = 0.5;
+    noiseParams4.dScale = 2.0;
 
-    groundConfig.noiseParams.dAmp = 0.5;
-    groundConfig.noiseParams.dScale = 2.0;
+    groundConfig.noiseParams = {noiseParams0, noiseParams1, noiseParams2, noiseParams3, noiseParams4};
 
     Ground ground(layout, groundConfig);
-    std::vector<Drone*> drones;
-    Drone *mainDrone = nullptr;
+    DroneManager droneManager(layout);
 
     double totalTime = 0.0;
     auto previousTime = std::chrono::high_resolution_clock::now();
@@ -121,8 +152,10 @@ int main(){
         totalTime += dt;
 
         double theta = 0.01*currentTime.time_since_epoch().count()/180.0e6*std::acos(-1);
-        lightPos[0] = {5.0e1*std::sin(theta), 1.0e2, 5.0e1*std::cos(theta)};
-        lightPos[1] = {-4.0e1*std::sin(theta), 1.0e1, -4.0e1*std::cos(theta)};
+        lightPos[0] = {1.0e4*std::sin(theta), 1.0e4, 1.0e4*std::cos(theta)};
+        lightPos[1] = {-2.0e2*std::sin(theta), 2.0e2, -2.0e2*std::cos(theta)};
+
+        droneManager.update(dt);
 
         window.reset();
         NRA::VGL::Window::update();
@@ -131,37 +164,7 @@ int main(){
         ImGui_ImplGlfw_NewFrame();
         ImGui::NewFrame();
 
-        Drone::DroneMenu(drones, layout);
-
-        if(mainDrone != nullptr){
-            mainDrone->renderFocus(true);
-        }
-        for(std::size_t i=0;i<drones.size();){
-            Drone *d = drones.at(i);
-            bool del = false, focus = false;
-            d->renderUI(i, del, focus, d == mainDrone);
-            if(del){
-                if(d == mainDrone){
-                    NRA::VGL::SpacialTree &cameraSpacial = droneCamera.getSpacial();
-                    cameraSpacial.changeParent(nullptr);
-                    mainDrone = nullptr;
-                }
-                delete d;
-                drones.erase(drones.begin() + i);
-            }else{
-                if(focus){
-                    mainDrone = d;
-                    NRA::VGL::SpacialTree &cameraSpacial = droneCamera.getSpacial();
-                    cameraSpacial.changeParent(d->getSpacial());
-                }
-                d->update(dt);
-                if(d->controller != nullptr){
-                    d->updateController();
-                }
-                ++i;
-            }
-        }
-
+        droneManager.droneMenu(droneCamera);
 
         if(controls.queryControl(TestControls::pause)){
             if(window.getIsPointerLocked()){
@@ -221,14 +224,14 @@ int main(){
 
         shader.setUniform3v<float>("u_lightPos",&lightPos[0][0],2);
         shader.setUniform4v<float>("u_lightColor",&lightCol[0][0],2);
-        ground.render(shader);
-        for(Drone *d : drones){
-            d->updateController();
-            d->render(shader);
-        }
-        
+        droneManager.render(shader);
 
-        ImGui::End();
+        groundShader.bind();
+        groundShader.setUniformMat<4>("U_vpMat", &vpMat[0][0]);
+
+        groundShader.setUniform3v<float>("u_lightPos",&lightPos[0][0],2);
+        groundShader.setUniform4v<float>("u_lightColor",&lightCol[0][0],2);
+        ground.render(groundShader);
 
         ImGui::Render();
         ImGui_ImplOpenGL3_RenderDrawData(ImGui::GetDrawData());

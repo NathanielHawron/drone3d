@@ -20,7 +20,7 @@ public:
         double textureScale = 1.0;
         double textureOffsetX = 0.0;
         double textureOffsetY = 0.0;
-        FBN_params noiseParams;
+        std::vector<FBN_params> noiseParams;
         Config(){}
     };
     struct Chunk{

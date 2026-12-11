@@ -6,6 +6,7 @@
 #include "droneSensors.hpp"
 
 #include "glm/glm.hpp"
+#include "glm/gtc/quaternion.hpp"
 #include "GLFW/glfw3.h"
 
 class Controller{
@@ -40,19 +41,14 @@ public:
     const static int MODE_RTH         = 12;
     const static std::array<std::string, 13> MODE_STR;
     static int joysticks[16];
-    static void joystickCallback(int jid, int event){
-        if(event == GLFW_CONNECTED){
-            Controller::joysticks[jid] = jid;;
-        }else if(event == GLFW_DISCONNECTED){
-            Controller::joysticks[jid] = -1;
-        }
-    }
+    static void joystickCallback(int jid, int event);
     static void QueryControllers();
     struct state{
-        glm::dvec3 pos;
-        glm::dvec3 vel;
-        glm::dvec3 acc;
-        double yaw;
+        glm::dvec3 pos{0.0};
+        glm::dvec3 vel{0.0};
+        glm::dvec3 acc{0.0};
+        glm::dquat rot{1.0,0.0,0.0,0.0};
+        glm::dvec3 rotVel{0.0};
     };
 public:
     int currentMode;
@@ -68,15 +64,24 @@ protected:
 public:
     virtual void updateEKF();
     virtual bool isModeSupported(int mode) = 0;
+    virtual void resetGoal() = 0;
     // Produces differential controls
     virtual std::array<double, 4> control(double maxAcc) = 0;
+    virtual void renderUI() = 0;
 };
 
 
 class QuadController : public Controller{
 public:
+    state goal;
+    std::array<double,4> lastControl;
+    std::array<double,4> rateExp = {{0.1,0.1,0.1,0.1}};
+    std::array<double,4> rateSup = {{0.0,0.0,0.0,0.0}};
+public:
     QuadController(int mode = MODE_MANUAL);
     ~QuadController();
     bool isModeSupported(int mode) override;
     std::array<double, 4> control(double maxAcc) override;
+    void renderUI() override;
+    void resetGoal() override;
 };
